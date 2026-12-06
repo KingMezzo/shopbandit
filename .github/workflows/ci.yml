@@ -91,6 +91,8 @@ jobs:
         run: node --test server/scripts/account-ui.test.cjs
       - name: Account mail flows and public Caddy security
         run: python3 server/scripts/test-account-pages.py --image shopbandit-server:ci
+      - name: Docker Caddy bridge routing and account flows
+        run: python3 server/scripts/test-account-pages.py --image shopbandit-server:ci --docker-caddy
       - name: Start PocketBase
         run: |
           docker run -d --name pb -p 127.0.0.1:8090:8090 shopbandit-server:ci

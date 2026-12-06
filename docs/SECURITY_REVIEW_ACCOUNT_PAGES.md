@@ -1,5 +1,17 @@
 # Unabhängiger Review: Accountseiten und Logout
 
+## Nachprüfung Docker/Funnel vor v1.1.1-rc.1
+
+Der unabhängige Reviewer hat zusätzlich `server/deploy/Caddyfile.docker`, den zugehörigen Test-/CI-Diff, die konkrete Installationsanleitung und die Versionsänderung geprüft. Ergebnis nach Korrekturschleife: **keine offenen Critical-, High-, Medium- oder Low-Befunde** in dieser Anpassung.
+
+Bestätigt sind der ausschließliche Listener `:80`, der Upstream `pocketbase:8090`, die unveränderte öffentliche Positivliste samt Admin-/ID-Alias-Sperre und Sicherheitsheader sowie das Nichtvertrauen angelieferter IP-Header. Der vorhandene SSH-Adminweg zu Hostport 18082 wird nicht durch eine neue Superuser-IP-Liste eingeschränkt; die Gateway-Besonderheit ist dokumentiert. Caddy bleibt hinter dem unveränderten TLS-Funnel auf Hostport 18083, ohne eigenen Port-443-Listener. Produktive Compose-/SMTP-/Funnel-Einstellungen bleiben unverändert.
+
+Zwei Low-Befunde wurden nachgeprüft und geschlossen: uneindeutige native Portbeispiele in der Dokumentation sind klar von Docker abgegrenzt; SSE-Testschleifen melden ein unerwartetes Streamende ausdrücklich statt bis zum Gesamttimeout zu laufen. Die erfolgreiche Docker-Integration wurde anhand des Protokolls und der Assertions geprüft; der Reviewer führte keinen eigenen zusätzlichen Komplettlauf aus. Registrierung/Anmeldung, echte Listen-/Katalogänderungen und Kategorien, ein zugestelltes SSE-Ereignis, Mailabläufe, Adminsperren und gefälschte IP-Header wurden vom Developer lokal in einem eigenen Docker-Bridge-Netz getestet. Der native Regressionstest blieb ebenfalls grün. Ergänzend bestanden 15 Node- und 8 Python-Tests sowie Actionlint.
+
+Verbleibende Betriebsgrenze: Die echte öffentliche Besucher-IP ist hinter der vorhandenen Funnel-/Docker-Kette nicht verifiziert. Rate-Limits können mehrere Besucher gemeinsam betreffen; die Limits werden nicht abgeschaltet oder durch ungesicherte Header umgangen. Tatsächlicher SSH-Zugriff, Firewall und Funnel-TLS müssen bei einer später ausdrücklich freigegebenen Installation geprüft werden. Keine produktiven Systeme wurden angesprochen.
+
+Die folgenden Abschnitte dokumentieren den vorherigen Phase-2-Review.
+
 Stand: 6. Dezember 2026, Branch `feature/account-pages`. Prüfung der lokalen Änderungen; keine produktiven Systeme angesprochen. Developer und Reviewer arbeiteten getrennt. Der Reviewer änderte keinen Produktivcode. Der Developer korrigierte die Befunde; anschließend prüfte der Reviewer den korrigierten Code und die tatsächlichen Testprotokolle erneut.
 
 ## Ergebnis

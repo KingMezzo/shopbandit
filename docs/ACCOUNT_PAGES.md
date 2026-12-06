@@ -1,6 +1,71 @@
 # Accountseiten und sichere Abmeldung
 
-Diese Anleitung bereitet eine manuelle Installation vor. Sie führt keine Änderungen auf dem Raspberry Pi aus. Dienste und Ports bleiben PocketBase `127.0.0.1:8090` und ntfy `127.0.0.1:8091`.
+## Docker auf dem vorhandenen Raspberry Pi: v1.1.1-rc.1
+
+Vorgesehene Testversion: **`v1.1.1-rc.1`**, Android **`1.1.1+7`**. Es wurde kein Tag, Release oder Push erstellt. Für diese Installation ist **`server/deploy/Caddyfile.docker`** zu verwenden; die spätere native Caddy-Vorlage mit eigenem HTTPS-Listener gilt hier nicht.
+
+Die lokale Debug-APK wurde erfolgreich neu gebaut; `aapt dump badging` bestätigt `versionName='1.1.1'` und `versionCode='7'`. Die vorhandene Workmanager-Warnung zur künftigen Kotlin-Gradle-Migration bleibt bestehen; sie verhindert den aktuellen Build nicht.
+
+Die unveränderte Zieltopologie lautet:
+
+```text
+https://homecloud.tail25ac71.ts.net:8443
+  → vorhandener Tailscale Funnel → 127.0.0.1:18083
+  → Caddy-Container :80 → pocketbase:8090
+SSH-Tunnel → 127.0.0.1:18082 → PocketBase :8090 (Administration)
+```
+
+Die neue Datei enthält keinen Port-443-Listener, keine automatische Zertifikatsausstellung und keine ntfy- oder sonstigen Dienste. Die Positivliste und Sicherheitsheader entsprechen der geprüften Account-Konfiguration. Der externe TLS-Abschluss bleibt beim bestehenden Funnel. Caddy setzt upstream `X-Forwarded-Proto: https`; es folgt daraus keine Listener- oder Funnel-Umstellung.
+
+### Proxy-IP und bestehender SSH-Adminzugang
+
+Caddy vertraut keinen angelieferten `X-Real-IP`, `X-Forwarded-For` oder `Forwarded`-Werten. Es ersetzt beide IP-Header durch den tatsächlich beobachteten Peer und entfernt `Forwarded`. Keine pauschale `trusted_proxies private_ranges`-Freigabe ergänzen. Das entspricht dem defensiven Vertrauensmodell der [Caddy-Dokumentation](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy). Der vorhandene [Funnel](https://tailscale.com/kb/1223/funnel) bleibt unverändert; eine verifizierte ursprüngliche Besucher-IP wird hier nicht vorausgesetzt.
+
+Bei der Host-Loopback-Weiterleitung kann Caddy nur die Docker-Gateway-/Proxy-IP sehen. Die PocketBase-Limits gelten dann gemeinsam für mehrere Besucher. Das ist eine bewusste Einschränkung, keine Abschaltung der Limits. Die isolierten Tests bestätigen, dass gefälschte IP-Header kein neues Anfragekontingent schaffen.
+
+`SHOPBANDIT_TRUSTED_PROXY_HEADER=X-Real-IP` ist nur bei entsprechend abgeschottetem PocketBase-Netz sinnvoll: PB-Hostport ausschließlich `127.0.0.1:18082`, Caddy-Hostport ausschließlich `127.0.0.1:18083`, gemeinsames privates Compose-Netz ohne untrusted Mitbenutzer. Falls dieser Header bisher nicht gesetzt ist, akzeptiert PocketBase weiterhin die Verbindungs-IP von Caddy; auch das ergibt gemeinsame Limits. Vorhandene produktive Einstellungen werden durch diese Änderung nicht automatisch überschrieben.
+
+**Die Superuser-IP-Liste nicht durch `127.0.0.1,::1` ersetzen.** Das ist die frühere Empfehlung für eine native Installation. Ein SSH-Tunnel zum Docker-Hostport kann PocketBase als Gateway-IP erreichen. Eine solche Einschränkung könnte den funktionierenden Adminzugang sperren. Die vorhandene Liste und Einstellung bleiben unverändert. Falls später eine Anpassung nötig wird: tatsächliche Quell-IP im privaten Dashboard prüfen, nur den benötigten konkreten Peer nach bewusster Freigabe berücksichtigen und SSH-Zugang testen. Keine breiten Docker-Netze freigeben. Im öffentlichen Caddy gibt es keinerlei IP-Ausnahme für Adminrouten, auch nicht für vermeintliche Loopback-/Gateway-Adressen.
+
+### Manuelle Compose-Installation nach gesonderter Freigabe
+
+Diese Schritte sind eine Anleitung und wurden nicht auf dem Pi ausgeführt. Die vorhandene Compose-Datei bleibt maßgeblich; keine neue Compose-Datei über das bestehende Projekt legen.
+
+1. In `/mnt/ssd/projects/shopbandit/server` bisherigen Image-Digest, Compose-Datei, Caddyfile, Umgebungsdatei und einen konsistenten PocketBase-Backup sichern. Vorhandene SMTP-Werte, Superuser-IP-Liste, Volumes, Netzwerke und Funnel-Einstellungen beibehalten.
+2. Den separat freigegebenen Quellstand übertragen. Das vorhandene Serverimage wie bisher aktualisieren; für einen lokalen ARM64-Testbuild ist `docker build -t shopbandit-server:1.1.1-rc.1 .` möglich. Keine vorhandenen Volumes ersetzen oder löschen.
+3. Die neue `deploy/Caddyfile.docker` zunächst als separate Datei auf den Pi übertragen. Im vorhandenen Caddy-Service nur den vorhandenen Config-Bind-Mount nach Prüfung auf diese Datei richten. Die relevanten Ausschnitte der bestehenden Konfiguration müssen weiterhin so aussehen (andere Einträge beibehalten):
+
+   ```yaml
+   services:
+     pocketbase:
+       ports:
+         - "127.0.0.1:18082:8090"
+       # Vorhandenes Image, env_file, Datenvolume und Netz beibehalten.
+     caddy:
+       ports:
+         - "127.0.0.1:18083:80"
+       volumes:
+         - ./deploy/Caddyfile.docker:/etc/caddy/Caddyfile:ro
+       # Vorhandenes Caddy-Image und gemeinsames Netz beibehalten.
+   ```
+
+4. Die öffentliche PocketBase-App-URL muss `https://homecloud.tail25ac71.ts.net:8443` sein, damit Mails einschließlich Port auf den Funnel zeigen. Nur bei einer tatsächlich abweichenden URL diese einzelne Einstellung nach Prüfung anpassen; SMTP nicht neu konfigurieren. Die Account-Migration und Webseiten müssen gemeinsam im Serverimage vorhanden sein.
+5. Zuerst eine getrennte Testinstanz mit Datenbankkopie prüfen. Die neue Datei im vorhandenen Docker-Netz mit dem vorhandenen Caddy-Image validieren: `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` im entsprechend vorbereiteten Testcontainer. Auf dem Host funktioniert `pocketbase` als Upstream nicht; die Namensauflösung gehört zum Compose-Netz.
+6. Nach eigener Deploymentfreigabe ausschließlich PocketBase und Caddy gezielt aktualisieren, kein pauschales `docker compose down` und kein `down -v`. Bei geändertem Bind-Mount den Caddy-Container gezielt neu erzeugen; ein Reload allein übernimmt keinen neuen Mount. Bei unverändertem Mount genügt nach Validierung `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`. Andere Anwendungen und Funnel nicht neu konfigurieren.
+7. SSH-Adminzugang vor und nach der Umstellung prüfen: `ssh -L 127.0.0.1:18082:127.0.0.1:18082 pi@DEIN-RASPBERRY-PI`, dann lokal `http://127.0.0.1:18082/_/`. Falls der lokale Port belegt ist, nur die linke lokale Portnummer ändern. Öffentlich müssen `/_/`, Superuser-Routen samt ID-Aliasen, Settings, Logs und sonstige Adminpfade 404 liefern.
+8. Über die vorhandene Funnel-URL Login, Registrierung, Einkaufsliste, Kategorien, Live-Updates und beide Mailabläufe prüfen. Bei Problemen ausschließlich die gesicherte Caddyfile beziehungsweise das passende Serverimage/Backup wiederherstellen, Ports und Funnel unverändert lassen. Keine Admin-Freigabe als Rollback-Abkürzung einbauen.
+
+### Lokaler Docker-Nachweis und CI
+
+```sh
+python3 server/scripts/test-account-pages.py --image shopbandit-account:phase2-fixed --docker-caddy
+```
+
+Der Test erzeugt ein eigenes Docker-Bridge-Netz mit getrennten PocketBase- und Caddy-Containern, verwendet exakt `:80` und `pocketbase:8090` und veröffentlicht keine Hostports. Er prüft echte Registrierung/Anmeldung, Kategorie-/Katalog-/Listenzugriff einschließlich Schreiben, ein tatsächlich zugestelltes Realtime-SSE-Ereignis, Verifizierung/Reset, ungültige und mehrfach verwendete Links, Sicherheitsheader, IP-Spoofing und öffentliche Adminsperren. Testnetz und Wegwerfcontainer werden anschließend entfernt. Der bisherige native Caddy-Test bleibt zusätzlich bestehen; beide Varianten sind in GitHub CI für Pull Requests enthalten. Die tatsächliche Funnel-Installation und SSH-IP-Erkennung bleiben manuelle Zielprüfungen, nicht behauptete Ergebnisse dieses Labortests.
+
+Tatsächlich lokal ausgeführt für die Docker-Anpassung: beide Account-/Caddy-Integrationsvarianten bestanden, 15 Node-Tests bestanden, 8 Python-Tests einschließlich `v1.1.1-rc.1`/`1.1.1+7` bestanden, Actionlint und `git diff --check` ohne Befund. Der unabhängige Security-Reviewer hat nach Nachprüfung keine offenen Critical-/High-/Medium-/Low-Befunde gemeldet; Details im Security-Bericht. Es wurden weder vorhandene Compose-Dateien noch SMTP-, Superuser-IP- oder Funnel-Einstellungen geändert. Der zusätzliche CI-Lauf ist lokal validiert; ohne Push wurde dafür kein neuer GitHub-Workflow gestartet.
+
+Die folgenden Abschnitte beschreiben allgemeine beziehungsweise native Installationsbeispiele mit PocketBase `127.0.0.1:8090` und ntfy `127.0.0.1:8091`. Für die vorhandene Docker-/Funnel-Installation gelten ausschließlich die oben dokumentierten Hostports **18082 und 18083**. Diese Anleitung verändert keine produktiven Dateien.
 
 ## Komponenten und Dateien
 
@@ -43,7 +108,7 @@ Die App verwendet für den Menüpunkt den E-Mail-Reset. Ein direkter Passwortwec
 
 Caddy setzt `X-Real-IP` selbst. PocketBase darf ausschließlich vom vertrauenswürdigen Proxy beziehungsweise über lokale SSH-Weiterleitung erreichbar sein; dessen Port niemals öffentlich freigeben. `SHOPBANDIT_TRUSTED_PROXY_HEADER=X-Real-IP` gilt nur bei dieser Netztrennung. Eine vorgelagerte CDN-/Proxy-Kette benötigt eine eigene geprüfte Trusted-Proxy-Konfiguration. Der öffentliche Host erhält keine Ausnahmen für Administration.
 
-Zusätzlicher Schutz: `SHOPBANDIT_SUPERUSER_IPS=127.0.0.1,::1` ausdrücklich konfigurieren, wenn die Administration über lokale SSH-Weiterleitung erfolgt. Ein leerer Wert lässt die bisherige Einstellung unverändert. Bestehende Administrationswege vorher überprüfen.
+Nur für eine native Loopback-Installation: `SHOPBANDIT_SUPERUSER_IPS=127.0.0.1,::1` kann bei passendem lokalen SSH-Zugang verwendet werden. Diese Empfehlung nicht auf Docker übertragen; dort die bestehende Einschränkung und den oben beschriebenen Gateway-/SSH-Peer berücksichtigen. Ein leerer Wert lässt die bisherige Einstellung unverändert. Bestehende Administrationswege vorher überprüfen.
 
 Adminzugriff bei Bedarf über einen SSH-Tunnel, dessen lokalen Port nur an Loopback binden:
 
@@ -95,7 +160,7 @@ Nach einer später manuell freigegebenen Installation von außerhalb des Heimnet
 
 Ohne Netz kann die App weitere lokale Push-Anzeigen verhindern, aber die sofortige Löschung des entfernten Push-Endpunkts nicht garantieren. Ein alter Distributor kann bis zur Bereinigung weiterhin Metadaten empfangen. SMTP-Zustellung, reale Domain/TLS-Konfiguration und ein echter Android-Systemtest bleiben Prüfungen auf der jeweiligen Installation.
 
-## Tatsächlich lokal geprüft am 6. Dezember 2026
+## Vorheriger Phase-2-Prüfstand vom 6. Dezember 2026 (vor Docker-Anpassung)
 
 | Prüfung | Ergebnis |
 |---|---|

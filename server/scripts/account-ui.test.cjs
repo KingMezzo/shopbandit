@@ -53,3 +53,16 @@ test('push transport failures cannot log endpoint capability URLs',()=>{
   assert.ok(entries.length>0);
   for(const entry of entries) assert.doesNotMatch(entry,/String\(|endpoint_url|deliveryUrl\(|\berr\b|\burl\b/);
 });
+
+test('Docker Caddy preserves the reviewed allowlist and uses only the internal HTTP service',()=>{
+  const native=fs.readFileSync(path.join(__dirname,'../deploy/Caddyfile'),'utf8');
+  const docker=fs.readFileSync(path.join(__dirname,'../deploy/Caddyfile.docker'),'utf8');
+  const api=source=>source.match(/@appApi path_regexp[^\n]+/)[0].trim();
+  assert.equal(api(docker),api(native));
+  assert.match(docker,/^:80 \{/m);
+  assert.doesNotMatch(docker,/reverse_proxy (?!pocketbase:8090)/);
+  assert.doesNotMatch(docker,/trusted_proxies\s|:443\s*\{/);
+  assert.equal((docker.match(/header_up X-Real-IP \{remote_host\}/g)||[]).length,2);
+  assert.equal((docker.match(/header_up -Forwarded/g)||[]).length,2);
+  assert.match(docker,/respond "Not found" 404/);
+});

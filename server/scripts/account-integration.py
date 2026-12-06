@@ -5,15 +5,18 @@ import email
 import email.policy
 import html
 import json
+import os
 import re
 import socketserver
 import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 BASE='http://127.0.0.1:8090'
-PUBLIC='http://127.0.0.1:8080'
+DOCKER=os.environ.get('SHOPBANDIT_DOCKER_CADDY')=='1'
+PUBLIC='http://caddy:80' if DOCKER else 'http://127.0.0.1:8080'
 messages=[]
 secrets=[]
 lock=threading.Lock()
@@ -60,7 +63,9 @@ def request(path,body=None,token='',base=BASE,method=None,expected=None,headers=
     return status,(json.loads(data) if data and 'application/json' in hs.get('content-type','') else data),hs
 
 
-def api(action,body=None,token='',**kwargs):return request('/api/collections/users/'+action,body,token,**kwargs)
+def api(action,body=None,token='',**kwargs):
+    if DOCKER:kwargs.setdefault('base',PUBLIC)
+    return request('/api/collections/users/'+action,body,token,**kwargs)
 
 
 def mail_token(recipient,kind):
@@ -81,6 +86,33 @@ def mail_token(recipient,kind):
     raise AssertionError('Expected test mail was not delivered to local RAM sink')
 
 
+def app_routes(auth,user):
+    # Real authenticated writes and an SSE event across the public proxy.
+    _,categories,_=request('/api/collections/categories/records',token=auth,base=PUBLIC,expected=200)
+    assert categories['items'], 'Household categories unavailable through proxy'
+    with urllib.request.urlopen(PUBLIC+'/api/realtime',timeout=10) as stream:
+        client=None
+        while client is None:
+            line=stream.readline().decode()
+            assert line, 'Realtime stream ended before handshake'
+            if line.startswith('data:'):client=json.loads(line[5:])['clientId']
+        request('/api/realtime',{'clientId':client,'subscriptions':['list_entries/*']},auth,base=PUBLIC,expected=204)
+        item=uuid.uuid4().hex[:15]
+        request('/api/collections/catalog_items/records',{'id':item,'household':user['household'],'name':'Proxy test','name_normalized':'proxy test','category':categories['items'][0]['id']},auth,base=PUBLIC,expected=200)
+        _,entry,_=request('/api/collections/list_entries/records',{'household':user['household'],'catalog_item':item,'added_by':user['id'],'quantity':'2'},auth,base=PUBLIC,expected=200)
+        delivered=False
+        while not delivered:
+            line=stream.readline().decode()
+            assert line, 'Realtime stream ended before list event'
+            if line.startswith('data:'):
+                event=json.loads(line[5:]);delivered=event.get('record',{}).get('id')==entry['id']
+        assert delivered
+    request('/api/collections/list_entries/records/'+entry['id'],{'quantity':'3'},auth,base=PUBLIC,method='PATCH',expected=200)
+    _,listing,_=request('/api/collections/list_entries/records',token=auth,base=PUBLIC,expected=200)
+    assert any(row['id']==entry['id'] and row['quantity']=='3' for row in listing['items'])
+    print('ok public login/registration, category/catalog/list writes and real SSE event',flush=True)
+
+
 def main():
     smtp=Server(('0.0.0.0',1025),SMTP)
     threading.Thread(target=smtp.serve_forever,daemon=True).start()
@@ -89,7 +121,12 @@ def main():
             if request('/api/health')[0]==200:break
         except OSError:time.sleep(.1)
     else:raise AssertionError('Disposable PB unavailable')
-    request('/api/health',base=PUBLIC,expected=200)
+    for _ in range(100):
+        try:
+            if request('/api/health',base=PUBLIC)[0]==200:break
+        except OSError:pass
+        time.sleep(.1)
+    else:raise AssertionError('Caddy unavailable')
     _,admin,_=request('/api/collections/_superusers/auth-with-password',{'identity':'account-test@example.com','password':'LocalAccountTest123!x'},expected=200)
     admin=admin['token'];secrets.append(admin)
     def collection(patch):
@@ -105,6 +142,7 @@ def main():
     time.sleep(3.1)
     _,auth,_=api('auth-with-password',{'identity':'a@example.com','password':'OriginalPass123!'},expected=200)
     old_auth=auth['token'];secrets.append(old_auth)
+    app_routes(old_auth,auth['record'])
     api('request-verification',{'email':'a@example.com'},base=PUBLIC,expected=204)
     verification=mail_token('a@example.com','verify-email')
     api('confirm-verification',{'token':verification},base=PUBLIC,expected=204)
@@ -161,19 +199,19 @@ def main():
     assert unknown[1]==known[1]==b''
     # Sixth request is limited; request action aliases share the same bucket.
     api('request-password-reset',{'email':'another@example.com'},base=PUBLIC,expected=429)
-    request('/api/collections/'+a['collectionId']+'/request-password-reset',{'email':'another@example.com'},expected=429)
-    api('request-password-reset',{'email':'another@example.com'},base=PUBLIC,headers={'X-Real-IP':'203.0.113.99'},expected=429)
+    request('/api/collections/'+a['collectionId']+'/request-password-reset',{'email':'another@example.com'},base=PUBLIC if DOCKER else BASE,expected=404 if DOCKER else 429)
+    api('request-password-reset',{'email':'another@example.com'},base=PUBLIC,headers={'X-Real-IP':'203.0.113.99','X-Forwarded-For':'203.0.113.99','Forwarded':'for=203.0.113.99'},expected=429)
     print('ok enumeration resistance, reset rate limit, alias and spoofed-IP protection',flush=True)
     # Three verification requests and six confirmations of each kind were used
     # above. Exercise the exact production windows, without disabling any limit.
     for _ in range(2):api('request-verification',{'email':'unknown@example.com'},base=PUBLIC,expected=204)
     api('request-verification',{'email':'unknown@example.com'},base=PUBLIC,expected=429)
-    request('/api/collections/'+a['collectionId']+'/request-verification',{'email':'unknown@example.com'},expected=429)
+    request('/api/collections/'+a['collectionId']+'/request-verification',{'email':'unknown@example.com'},base=PUBLIC if DOCKER else BASE,expected=404 if DOCKER else 429)
     for action in ('confirm-verification','confirm-password-reset'):
         body={'token':'invalid','password':'InvalidTokenPass123!','passwordConfirm':'InvalidTokenPass123!'}
         for _ in range(4):api(action,body,base=PUBLIC,expected=400)
         api(action,body,base=PUBLIC,expected=429)
-        request('/api/collections/'+a['collectionId']+'/'+action,body,expected=429)
+        request('/api/collections/'+a['collectionId']+'/'+action,body,base=PUBLIC if DOCKER else BASE,expected=404 if DOCKER else 429)
     print('ok verification request and both confirmation limits also protect collection aliases',flush=True)
 
     for page in ['/account/verify-email/','/account/reset-password/','/account/account.js','/account/account.css']:

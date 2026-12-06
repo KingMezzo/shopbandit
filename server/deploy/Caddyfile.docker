@@ -1,0 +1,42 @@
+# Docker behind the existing HTTPS Tailscale Funnel; no TLS listener here.
+# Do not trust incoming client IP headers. The observed peer can be a Docker gateway.
+# Keep direct PocketBase administration on the existing SSH tunnel to host 18082.
+:80 {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	route {
+		@account path /account/verify-email/ /account/reset-password/ /account/account.js /account/account.css
+		handle @account {
+			header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			header Cache-Control "no-store"
+			reverse_proxy pocketbase:8090 {
+				flush_interval -1
+				header_up X-Real-IP {remote_host}
+				header_up X-Forwarded-For {remote_host}
+				header_up X-Forwarded-Proto https
+				header_up -Forwarded
+			}
+		}
+		@appApi path_regexp appApi ^/api/(health|realtime|shopbandit/(invites/(create|check|accept|revoke)|household/(leave|remove))|collections/(users/(auth-with-password|auth-refresh|request-password-reset|confirm-password-reset|request-verification|confirm-verification)|((users|households|catalog_items|list_entries|categories|push_endpoints)/records(/[a-z0-9]{15})?)))$
+		handle @appApi {
+			reverse_proxy pocketbase:8090 {
+				flush_interval -1
+				header_up X-Real-IP {remote_host}
+				header_up X-Forwarded-For {remote_host}
+				header_up X-Forwarded-Proto https
+				header_up -Forwarded
+			}
+		}
+		# Deny by default, including /_/, _superusers name/id aliases, settings,
+		# SQL, backups, logs, file-token and OAuth admin routes.
+		handle {
+			respond "Not found" 404
+		}
+	}
+}
