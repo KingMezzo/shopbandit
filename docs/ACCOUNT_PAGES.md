@@ -1,5 +1,15 @@
 # Accountseiten und sichere Abmeldung
 
+## CI-Korrektur: deterministische Hook-Reihenfolge
+
+Der Regressionstest für gleichzeitig geänderte Profil-/Haushaltsdaten darf sich nicht auf den Dateinamen `000_account_stale.pb.js` verlassen: [PocketBase 0.40.5](https://github.com/pocketbase/pocketbase/blob/v0.40.5/plugins/jsvm/jsvm.go) führt die Hookdateien durch Iteration einer Go-Map aus. Dadurch konnte die Teständerung erst nach dem transaktionalen Neuladen erfolgen und die unveränderte Sicherheitsassertion im CI fehlschlagen.
+
+Der Testaufbau liest jetzt den unveränderten Account-Hook aus dem tatsächlich getesteten Image und stellt ihm die Fixture in derselben Loaderdatei voran. Diese Datei wird nur vor dem Start in den Wegwerfcontainer kopiert. Damit ist die Registrierungsreihenfolge innerhalb des Tests fest; das Produktivimage enthält weiterhin keine Fixture. Tokenprüfung, parallele Einmalverwendung und die Assertion auf erhaltenen Profilnamen und Haushalt bleiben unverändert.
+
+Die simulierte Änderung wird nur beim ersten sequenziellen Reset vorgenommen. Die spätere Parallelprüfung darf keine erneuten Fixture-Schreibvorgänge ausführen, die selbst einen alten Passwort-/Token-Key-Stand zurückschreiben könnten. Eine Negativkontrolle mit dem früheren Record-Pointer-Fehler im Wegwerfimage wird von derselben unveränderten Assertion weiterhin abgewiesen. Es wurde kein Produktiv-Hook verändert.
+
+Lokal nach Korrektur geprüft: fünf vollständige Integrationsläufe mit frischen PocketBase-Prozessen (dreimal native Caddy-Variante, zweimal Docker-Caddy) bestanden. Alle Prüfungen für Profil-/Haushaltserhalt, Tokeninvalidierung und parallele Einmalverwendung blieben aktiv. Zusätzlich bestanden 15 Node- und 8 Python-Tests. Die Negativkontrolle schlug wie erwartet an der ursprünglichen Sicherheitsassertion fehl. Ein neuer GitHub-Lauf wurde ohne Push nicht gestartet.
+
 ## Docker auf dem vorhandenen Raspberry Pi: v1.1.1-rc.1
 
 Vorgesehene Testversion: **`v1.1.1-rc.1`**, Android **`1.1.1+7`**. Es wurde kein Tag, Release oder Push erstellt. Für diese Installation ist **`server/deploy/Caddyfile.docker`** zu verwenden; die spätere native Caddy-Vorlage mit eigenem HTTPS-Listener gilt hier nicht.
