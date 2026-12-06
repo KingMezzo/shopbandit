@@ -29,7 +29,18 @@ try:
         bridge=['--network',network,'--network-alias','pocketbase']
     docker('create','--name',pb,*bridge,'-e','SHOPBANDIT_PUBLIC_URL=http://127.0.0.1:8080','-e','SHOPBANDIT_TRUSTED_PROXY_HEADER=X-Real-IP','-e','SMTP_HOST=127.0.0.1','-e','SMTP_PORT=1025','-e','SMTP_SENDER=test@example.com',args.image,capture=True)
     docker('cp',str(root/'server/scripts/test_hooks/account_fixture.js'),pb+':/pb/pb_migrations/1796599000_account_fixture.js')
-    docker('cp',str(root/'server/scripts/test_hooks/000_account_stale.pb.js'),pb+':/pb/pb_hooks/000_account_stale.pb.js')
+    # PB 0.40.5 executes hook files by ranging a Go map, NOT filename order.
+    # Register the test mutation and the unchanged production handlers in one
+    # loader script, so the simulated commit always precedes the write lock.
+    # This injection exists only in this disposable container, never the image.
+    with tempfile.TemporaryDirectory(prefix='shopbandit-account-hooks-') as hooks_tmp:
+        combined=pathlib.Path(hooks_tmp)/'account_pages.pb.js'
+        original=pathlib.Path(hooks_tmp)/'original.pb.js'
+        docker('cp',pb+':/pb/pb_hooks/account_pages.pb.js',str(original))
+        fixture=(root/'server/scripts/test_hooks/000_account_stale.pb.js').read_text(encoding='utf-8')
+        production=original.read_text(encoding='utf-8')
+        combined.write_text(fixture+'\n'+production,encoding='utf-8')
+        docker('cp',str(combined),pb+':/pb/pb_hooks/account_pages.pb.js')
     docker('start',pb,capture=True)
     with tempfile.TemporaryDirectory(prefix='shopbandit-account-') as tmp:
         config=pathlib.Path(tmp)/'Caddyfile'
