@@ -9,7 +9,7 @@ onBootstrap((e) => {
   const s = e.app.settings()
 
   s.meta.appName = "ShopBandit"
-  if (env("SHOPBANDIT_PUBLIC_URL")) s.meta.appURL = env("SHOPBANDIT_PUBLIC_URL")
+  if (env("SHOPBANDIT_PUBLIC_URL")) s.meta.appURL = env("SHOPBANDIT_PUBLIC_URL").replace(/\/+$/, "")
   if (env("SMTP_HOST")) {
     s.smtp.enabled = true
     s.smtp.host = env("SMTP_HOST")
@@ -22,12 +22,19 @@ onBootstrap((e) => {
   }
   if (env("SHOPBANDIT_TRUSTED_PROXY_HEADER")) s.trustedProxy.headers = [env("SHOPBANDIT_TRUSTED_PROXY_HEADER")]
 
+  if (env("SHOPBANDIT_SUPERUSER_IPS")) {
+    s.superuserIPs = env("SHOPBANDIT_SUPERUSER_IPS").split(",").map((ip) => ip.trim()).filter(Boolean)
+  }
+
   s.rateLimits.enabled = true
   s.rateLimits.rules = [
     { label: "*:auth", audience: "", duration: 3, maxRequests: 2 },
     { label: "*:create", audience: "@guest", duration: 5, maxRequests: 2 },
-    { label: "/api/collections/users/request-", audience: "", duration: 60, maxRequests: 5 },
-    { label: "/api/collections/users/confirm-", audience: "", duration: 60, maxRequests: 10 },
+    // Collection action tags match both names and collection-id aliases.
+    { label: "*:requestPasswordReset", audience: "", duration: 60, maxRequests: 5 },
+    { label: "*:requestVerification", audience: "", duration: 60, maxRequests: 5 },
+    { label: "*:confirmPasswordReset", audience: "", duration: 60, maxRequests: 10 },
+    { label: "*:confirmVerification", audience: "", duration: 60, maxRequests: 10 },
     { label: "/api/shopbandit/invites/", audience: "", duration: 60, maxRequests: 10 },
     { label: "/api/", audience: "", duration: 10, maxRequests: 300 },
   ]

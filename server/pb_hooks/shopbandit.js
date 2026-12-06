@@ -158,8 +158,9 @@ function sendPendingPushes(app) {
           const res = $http.send({ url: deliveryUrl(url), method: "POST", body: payload, headers: { "content-type": "application/json" }, timeout: 10 })
           // 404/410 = endpoint gone (app uninstalled / unregistered)
           if (res.statusCode === 404 || res.statusCode === 410) app.delete(ep)
-        } catch (err) {
-          app.logger().warn("push failed", "endpoint", ep.id, "error", String(err))
+        } catch (_) {
+          // Transport errors may contain the endpoint's secret capability URL.
+          app.logger().warn("push failed", "endpoint", ep.id)
         }
       }
     }

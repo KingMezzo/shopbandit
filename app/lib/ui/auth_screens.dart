@@ -30,7 +30,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (_busy || !_form.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
       await ref.read(sessionProvider).login(_email.text, _password.text);
@@ -45,9 +45,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final t = context.t;
     final server = ref.watch(sessionProvider.select((s) => s.serverUrl)) ?? '';
+    final session = ref.watch(sessionProvider);
     return FormPage(
       children: [
         LogoHeader(subtitle: t.loginSubtitle),
+        if (session.sessionExpired)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(t.sessionExpired),
+          ),
+        if (session.logoutCleanupWarning)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(t.logoutCleanupWarning),
+          ),
+        if (session.logoutPersistenceFailed)
+          TextButton(
+            onPressed: () async {
+              try {
+                await session.logout();
+              } catch (e) {
+                if (context.mounted) showError(context, e);
+              }
+            },
+            child: Text(t.retryLogout),
+          ),
         Form(
           key: _form,
           child: AutofillGroup(
@@ -57,8 +79,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
-                  decoration: InputDecoration(labelText: t.email, prefixIcon: const Icon(Icons.mail_outline)),
-                  validator: (v) => _emailPattern.hasMatch(v?.trim() ?? '') ? null : t.emailInvalid,
+                  decoration: InputDecoration(
+                    labelText: t.email,
+                    prefixIcon: const Icon(Icons.mail_outline),
+                  ),
+                  validator: (v) => _emailPattern.hasMatch(v?.trim() ?? '')
+                      ? null
+                      : t.emailInvalid,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -70,11 +97,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
                       tooltip: _obscure ? t.showPassword : t.hidePassword,
-                      icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
-                  validator: (v) => (v ?? '').isEmpty ? t.passwordRequired : null,
+                  validator: (v) =>
+                      (v ?? '').isEmpty ? t.passwordRequired : null,
                   onFieldSubmitted: (_) => _submit(),
                 ),
               ],
@@ -83,20 +115,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         Align(
           alignment: Alignment.centerRight,
-          child: TextButton(onPressed: () => context.push('/forgot'), child: Text(t.forgotPassword)),
+          child: TextButton(
+            onPressed: () => context.push('/forgot'),
+            child: Text(t.forgotPassword),
+          ),
         ),
         const SizedBox(height: 8),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: _busy ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(t.login),
+          child: _busy
+              ? const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(t.login),
         ),
         const SizedBox(height: 12),
-        OutlinedButton(onPressed: () => context.push('/register'), child: Text(t.createAccount)),
+        OutlinedButton(
+          onPressed: () => context.push('/register'),
+          child: Text(t.createAccount),
+        ),
         const SizedBox(height: 24),
         TextButton.icon(
           onPressed: () => context.go('/server'),
           icon: const Icon(Icons.dns_outlined, size: 18),
-          label: Text(t.serverLabel(server.replaceFirst(RegExp('^https?://'), ''))),
+          label: Text(
+            t.serverLabel(server.replaceFirst(RegExp('^https?://'), '')),
+          ),
         ),
       ],
     );
@@ -138,7 +183,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final t = context.t;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await ref.read(sessionProvider).register(_name.text, _email.text, _password.text);
+      await ref
+          .read(sessionProvider)
+          .register(_name.text, _email.text, _password.text);
       messenger.showSnackBar(SnackBar(content: Text(t.verificationSent)));
     } catch (e) {
       if (mounted) showError(context, e);
@@ -163,24 +210,38 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   autofillHints: const [AutofillHints.givenName],
-                  decoration: InputDecoration(labelText: t.displayName, helperText: t.displayNameHelp, prefixIcon: const Icon(Icons.person_outline)),
-                  validator: (v) => (v ?? '').trim().isEmpty ? t.nameRequired : null,
+                  decoration: InputDecoration(
+                    labelText: t.displayName,
+                    helperText: t.displayNameHelp,
+                    prefixIcon: const Icon(Icons.person_outline),
+                  ),
+                  validator: (v) =>
+                      (v ?? '').trim().isEmpty ? t.nameRequired : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
-                  decoration: InputDecoration(labelText: t.email, prefixIcon: const Icon(Icons.mail_outline)),
-                  validator: (v) => _emailPattern.hasMatch(v?.trim() ?? '') ? null : t.emailInvalid,
+                  decoration: InputDecoration(
+                    labelText: t.email,
+                    prefixIcon: const Icon(Icons.mail_outline),
+                  ),
+                  validator: (v) => _emailPattern.hasMatch(v?.trim() ?? '')
+                      ? null
+                      : t.emailInvalid,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _password,
                   obscureText: true,
                   autofillHints: const [AutofillHints.newPassword],
-                  decoration: InputDecoration(labelText: t.password, prefixIcon: const Icon(Icons.lock_outline)),
-                  validator: (v) => isValidPassword(v ?? '') ? null : t.errorPasswordRules,
+                  decoration: InputDecoration(
+                    labelText: t.password,
+                    prefixIcon: const Icon(Icons.lock_outline),
+                  ),
+                  validator: (v) =>
+                      isValidPassword(v ?? '') ? null : t.errorPasswordRules,
                 ),
                 const SizedBox(height: 8),
                 PasswordChecklist(password: _password.text),
@@ -188,8 +249,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 TextFormField(
                   controller: _confirm,
                   obscureText: true,
-                  decoration: InputDecoration(labelText: t.passwordConfirm, prefixIcon: const Icon(Icons.lock_outline)),
-                  validator: (v) => v == _password.text ? null : t.passwordMismatch,
+                  decoration: InputDecoration(
+                    labelText: t.passwordConfirm,
+                    prefixIcon: const Icon(Icons.lock_outline),
+                  ),
+                  validator: (v) =>
+                      v == _password.text ? null : t.passwordMismatch,
                   onFieldSubmitted: (_) => _submit(),
                 ),
               ],
@@ -199,7 +264,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         const SizedBox(height: 24),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: _busy ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(t.createAccount),
+          child: _busy
+              ? const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(t.createAccount),
         ),
       ],
     );
@@ -210,7 +280,8 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
-  ConsumerState<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+  ConsumerState<ForgotPasswordScreen> createState() =>
+      _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
@@ -225,7 +296,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_emailPattern.hasMatch(_email.text.trim())) return;
+    if (_busy ||
+        !ref.read(sessionProvider).resetAvailable ||
+        !_emailPattern.hasMatch(_email.text.trim())) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       await ref.read(sessionProvider).requestPasswordReset(_email.text);
@@ -240,6 +315,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final t = context.t;
+    final session = ref.watch(sessionProvider);
     return FormPage(
       appBar: AppBar(title: Text(t.forgotPassword)),
       children: [
@@ -249,13 +325,27 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           TextField(
             controller: _email,
             keyboardType: TextInputType.emailAddress,
-            decoration: InputDecoration(labelText: t.email, prefixIcon: const Icon(Icons.mail_outline)),
+            decoration: InputDecoration(
+              labelText: t.email,
+              prefixIcon: const Icon(Icons.mail_outline),
+            ),
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _busy ? null : _submit, child: Text(t.sendResetLink)),
+          FilledButton(
+            onPressed: _busy || !session.resetAvailable ? null : _submit,
+            child: Text(t.sendResetLink),
+          ),
+          if (!session.resetAvailable)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(t.resetCooldown),
+            ),
         ] else
-          FilledButton(onPressed: () => context.pop(), child: Text(t.backToLogin)),
+          FilledButton(
+            onPressed: () => context.pop(),
+            child: Text(t.backToLogin),
+          ),
       ],
     );
   }

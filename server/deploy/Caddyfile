@@ -1,0 +1,46 @@
+# Copy deliberately, substitute the domain, and validate before reloading.
+# Keep PocketBase bound to loopback (default 127.0.0.1:8090).
+# Admin access stays private: use SSH forwarding to 8090, never this public host.
+{$SHOPBANDIT_DOMAIN:shop.example.com} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	route {
+		@account path /account/verify-email/ /account/reset-password/ /account/account.js /account/account.css
+		handle @account {
+			header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			header Cache-Control "no-store"
+			reverse_proxy 127.0.0.1:8090 {
+				flush_interval -1
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		@appApi path_regexp appApi ^/api/(health|realtime|shopbandit/(invites/(create|check|accept|revoke)|household/(leave|remove))|collections/(users/(auth-with-password|auth-refresh|request-password-reset|confirm-password-reset|request-verification|confirm-verification)|((users|households|catalog_items|list_entries|categories|push_endpoints)/records(/[a-z0-9]{15})?)))$
+		handle @appApi {
+			reverse_proxy 127.0.0.1:8090 {
+				flush_interval -1
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Deny by default, including /_/, _superusers name/id aliases, settings,
+		# SQL, backups, logs, file-token and OAuth admin routes.
+		handle {
+			respond "Not found" 404
+		}
+	}
+}
+
+# Existing ntfy service and port remain unchanged.
+{$SHOPBANDIT_PUSH_DOMAIN:push.example.com} {
+	reverse_proxy 127.0.0.1:8091 {
+		flush_interval -1
+		transport http {
+			read_timeout 0
+		}
+	}
+}

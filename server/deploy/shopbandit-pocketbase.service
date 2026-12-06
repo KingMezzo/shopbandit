@@ -9,7 +9,7 @@ User=shopbandit
 Group=shopbandit
 WorkingDirectory=/opt/shopbandit
 EnvironmentFile=/opt/shopbandit/.env
-ExecStart=/opt/shopbandit/bin/pocketbase serve --http=0.0.0.0:8090 --dir=/opt/shopbandit/pb_data --migrationsDir=/opt/shopbandit/pb_migrations --hooksDir=/opt/shopbandit/pb_hooks
+ExecStart=/opt/shopbandit/bin/pocketbase serve --http=127.0.0.1:8090 --dir=/opt/shopbandit/pb_data --migrationsDir=/opt/shopbandit/pb_migrations --hooksDir=/opt/shopbandit/pb_hooks
 Restart=on-failure
 RestartSec=5
 LimitNOFILE=4096

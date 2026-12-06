@@ -377,7 +377,7 @@ abstract class AppLocalizations {
   /// No description provided for @changeServerMessage.
   ///
   /// In de, this message translates to:
-  /// **'Du wirst abgemeldet. Noch nicht übertragene Änderungen gehen verloren.'**
+  /// **'Du wirst abgemeldet. Nicht synchronisierte Änderungen bleiben für dein bisheriges Konto auf diesem Gerät erhalten.'**
   String get changeServerMessage;
 
   /// No description provided for @checkedOff.
@@ -917,7 +917,7 @@ abstract class AppLocalizations {
   /// No description provided for @resetSent.
   ///
   /// In de, this message translates to:
-  /// **'Falls ein Konto existiert, ist die E-Mail unterwegs. Bitte auch den Spam-Ordner prüfen.'**
+  /// **'Falls ein Konto existiert, wurde die Passwort-Reset-Mail angefordert. Bitte prüfe dein Postfach und den Spam-Ordner.'**
   String get resetSent;
 
   /// No description provided for @revokeInvite.
@@ -1039,6 +1039,84 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'{name} (du)'**
   String youSuffix(String name);
+
+  /// No description provided for @resetPassword.
+  ///
+  /// In de, this message translates to:
+  /// **'Passwort zurücksetzen'**
+  String get resetPassword;
+
+  /// No description provided for @retryLogout.
+  ///
+  /// In de, this message translates to:
+  /// **'Abmeldung erneut versuchen'**
+  String get retryLogout;
+
+  /// No description provided for @resetAccountHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Link an deine E-Mail-Adresse senden'**
+  String get resetAccountHint;
+
+  /// No description provided for @resetSending.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Mail wird angefordert …'**
+  String get resetSending;
+
+  /// No description provided for @resetCooldown.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte warte zwei Minuten, bevor du erneut einen Link anforderst.'**
+  String get resetCooldown;
+
+  /// No description provided for @logoutPending.
+  ///
+  /// In de, this message translates to:
+  /// **'Es gibt noch nicht synchronisierte Änderungen. Du kannst sie zuerst synchronisieren oder dich abmelden und sie sicher auf diesem Gerät behalten. Sie werden erst nach erneuter Anmeldung mit demselben Konto und Haushalt synchronisiert.'**
+  String get logoutPending;
+
+  /// No description provided for @logoutKeep.
+  ///
+  /// In de, this message translates to:
+  /// **'Abmelden und behalten'**
+  String get logoutKeep;
+
+  /// No description provided for @syncBeforeLogout.
+  ///
+  /// In de, this message translates to:
+  /// **'Erst synchronisieren'**
+  String get syncBeforeLogout;
+
+  /// No description provided for @discardPending.
+  ///
+  /// In de, this message translates to:
+  /// **'Änderungen verwerfen'**
+  String get discardPending;
+
+  /// No description provided for @discardPendingConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese nicht synchronisierten Änderungen werden endgültig von diesem Gerät gelöscht. Möchtest du sie wirklich verwerfen?'**
+  String get discardPendingConfirm;
+
+  /// No description provided for @logoutCleanupWarning.
+  ///
+  /// In de, this message translates to:
+  /// **'Du bist abgemeldet. Ein Teil der Bereinigung konnte nicht abgeschlossen werden. Lokale Änderungen bleiben geschützt. Bitte starte die App erneut, um die Bereinigung zu prüfen.'**
+  String get logoutCleanupWarning;
+
+  /// No description provided for @logoutPersistenceError.
+  ///
+  /// In de, this message translates to:
+  /// **'Die dauerhafte Abmeldung konnte nicht bestätigt werden. Bitte schließe die App noch nicht und versuche die Abmeldung erneut.'**
+  String get logoutPersistenceError;
+
+  /// No description provided for @sessionExpired.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Sitzung ist abgelaufen oder wurde beendet, zum Beispiel nach einer Passwortänderung. Bitte melde dich erneut an. Nicht synchronisierte Änderungen bleiben auf diesem Gerät erhalten.'**
+  String get sessionExpired;
 }
 
 class _AppLocalizationsDelegate

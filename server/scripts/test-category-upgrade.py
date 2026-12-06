@@ -50,6 +50,7 @@ try:
     with tempfile.TemporaryDirectory(prefix='shopbandit-category-test-') as tmp:
         context = pathlib.Path(tmp)
         (context / 'pb_hooks').mkdir()
+        (context / 'pb_public').mkdir()
         (context / 'pb_migrations').mkdir()
         shutil.copy(root / 'Dockerfile', context / 'Dockerfile')
         # Deliberately frozen original schema and hooks, not the new feature.

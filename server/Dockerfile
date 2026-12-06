@@ -19,6 +19,7 @@ RUN apk add --no-cache ca-certificates tzdata wget \
 COPY --from=download /out/pocketbase /pb/pocketbase
 COPY pb_migrations /pb/pb_migrations
 COPY pb_hooks /pb/pb_hooks
+COPY pb_public /pb/pb_public
 USER pocketbase
 WORKDIR /pb
 VOLUME /pb/pb_data

@@ -21,21 +21,50 @@ Future<void> initNotifications() async {
 
 Future<bool> requestNotificationPermission() async {
   await initNotifications();
-  final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  final android = _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
   return await android?.requestNotificationsPermission() ?? true;
+}
+
+Future<void> cancelItemNotifications() async {
+  await initNotifications();
+  await _plugin.cancel(id: 1);
 }
 
 /// Language for texts shown outside the UI (background isolate).
 AppLocalizations notificationTexts(SharedPreferences prefs) {
-  final code = prefs.getString(Prefs.locale) ?? PlatformDispatcher.instance.locale.languageCode;
-  final supported = AppLocalizations.supportedLocales.map((l) => l.languageCode);
+  final code =
+      prefs.getString(Prefs.locale) ??
+      PlatformDispatcher.instance.locale.languageCode;
+  final supported = AppLocalizations.supportedLocales.map(
+    (l) => l.languageCode,
+  );
   return lookupAppLocalizations(Locale(supported.contains(code) ? code : 'en'));
 }
 
 /// "Anna added 3 items" – one bundled notification, replaced on update.
-Future<void> showItemsAdded(SharedPreferences prefs, List<String> by, int count) async {
-  if (count <= 0 || prefs.getBool(Prefs.notifications) == false) return;
+Future<void> showItemsAdded(
+  SharedPreferences prefs,
+  List<String> by,
+  int count, {
+  required int sessionEpoch,
+}) async {
+  await prefs.reload();
+  if (count <= 0 ||
+      prefs.getBool(Prefs.notifications) != true ||
+      prefs.getBool(Prefs.loggedOut) == true) {
+    return;
+  }
+  if ((prefs.getInt(Prefs.sessionEpoch) ?? 0) != sessionEpoch) return;
   await initNotifications();
+  await prefs.reload();
+  if (prefs.getBool(Prefs.notifications) != true ||
+      prefs.getBool(Prefs.loggedOut) == true ||
+      (prefs.getInt(Prefs.sessionEpoch) ?? 0) != sessionEpoch) {
+    return;
+  }
   final t = notificationTexts(prefs);
   final who = by.isEmpty ? t.someone : by.join(', ');
   await _plugin.show(

@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Build/start only disposable localhost PB+Caddy containers; never touch production."""
+import argparse
+import pathlib
+import subprocess
+import tempfile
+import uuid
+
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--image',default='shopbandit-account:phase2')
+parser.add_argument('--tools-image',default='shopbandit-account-tools:test')
+parser.add_argument('--caddy-image',default='caddy:2.11.3-alpine')
+args=parser.parse_args()
+root=pathlib.Path(__file__).resolve().parents[2]
+suffix=uuid.uuid4().hex[:10]
+pb='sb-account-pb-'+suffix
+caddy='sb-account-caddy-'+suffix
+
+def docker(*parts,capture=False):
+    return subprocess.run(['docker',*parts],cwd=root,check=True,text=True,stdout=subprocess.PIPE if capture else None).stdout
+
+try:
+    docker('build','-t',args.tools_image,'-f','server/scripts/account-tools.Dockerfile','server/scripts')
+    docker('create','--name',pb,'-e','SHOPBANDIT_PUBLIC_URL=http://127.0.0.1:8080','-e','SHOPBANDIT_TRUSTED_PROXY_HEADER=X-Real-IP','-e','SMTP_HOST=127.0.0.1','-e','SMTP_PORT=1025','-e','SMTP_SENDER=test@example.com',args.image,capture=True)
+    docker('cp',str(root/'server/scripts/test_hooks/account_fixture.js'),pb+':/pb/pb_migrations/1796599000_account_fixture.js')
+    docker('cp',str(root/'server/scripts/test_hooks/000_account_stale.pb.js'),pb+':/pb/pb_hooks/000_account_stale.pb.js')
+    docker('start',pb,capture=True)
+    with tempfile.TemporaryDirectory(prefix='shopbandit-account-') as tmp:
+        config=pathlib.Path(tmp)/'Caddyfile'
+        text=(root/'server/deploy/Caddyfile').read_text(encoding='utf-8').replace('{$SHOPBANDIT_DOMAIN:shop.example.com}','http://127.0.0.1:8080').replace('{$SHOPBANDIT_PUSH_DOMAIN:push.example.com}','http://127.0.0.1:8081')
+        config.write_text(text,encoding='utf-8')
+        docker('run','--rm','--mount',f'type=bind,source={config},target=/etc/caddy/Caddyfile,readonly',args.caddy_image,'caddy','validate','--config','/etc/caddy/Caddyfile','--adapter','caddyfile')
+        docker('run','-d','--name',caddy,'--network','container:'+pb,'--mount',f'type=bind,source={config},target=/etc/caddy/Caddyfile,readonly',args.caddy_image,capture=True)
+        docker('run','--rm','--network','container:'+pb,'--mount',f'type=bind,source={root},target=/workspace,readonly',args.tools_image,'python3','/workspace/server/scripts/account-integration.py')
+finally:
+    # Only generated names from this invocation are removed, including their
+    # anonymous data volumes. Do not print container logs with SMTP/token data.
+    for name in (caddy,pb):subprocess.run(['docker','rm','-fv',name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

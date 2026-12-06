@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -13,7 +15,8 @@ class CatalogItems extends Table {
   DateTimeColumn get lastPurchased => dateTime().nullable()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
   TextColumn get category => text().withDefault(const Constant(''))();
-  BoolColumn get categoryManual => boolean().withDefault(const Constant(false))();
+  BoolColumn get categoryManual =>
+      boolean().withDefault(const Constant(false))();
   IntColumn get categoryVersion => integer().withDefault(const Constant(0))();
 
   /// Server `updated` (PocketBase date string), empty until first sync.
@@ -95,16 +98,22 @@ class Categories extends Table {
   ];
 }
 
-@DriftDatabase(tables: [CatalogItems, ListEntries, Members, Outbox, Meta, Categories])
+@DriftDatabase(
+  tables: [CatalogItems, ListEntries, Members, Outbox, Meta, Categories],
+)
 class AppDatabase extends _$AppDatabase {
-  AppDatabase([QueryExecutor? executor]) : super(executor ?? driftDatabase(name: 'shopbandit'));
+  AppDatabase([QueryExecutor? executor])
+    : super(executor ?? driftDatabase(name: 'shopbandit'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => m.createAll(),
+    onCreate: (m) async {
+      await m.createAll();
+      await _createArchives();
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(categories);
@@ -112,14 +121,120 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(catalogItems, catalogItems.categoryManual);
         await m.addColumn(catalogItems, catalogItems.categoryVersion);
       }
+      if (from < 3) await _createArchives();
     },
   );
 
-  Future<String?> getMeta(String key) async =>
-      (await (select(meta)..where((m) => m.key.equals(key))).getSingleOrNull())?.value;
+  // Deliberately outside Drift's active tables: archives must never be exposed
+  // through household providers, or deleted by clearAll(). No credentials.
+  Future<void> _createArchives() => customStatement('''
+    CREATE TABLE session_archives (
+      identity TEXT NOT NULL PRIMARY KEY,
+      version INTEGER NOT NULL,
+      payload TEXT NOT NULL
+    )
+  ''');
+
+  String _identity(String server, String user, String household) =>
+      jsonEncode([server, user, household]);
+
+  /// Preserve the entire dependency graph and FIFO queue in one transaction.
+  /// A failure rolls back: active data is retained and cannot be silently lost.
+  Future<void> archiveActive(String server, {bool discard = false}) =>
+      transaction(() async {
+        if (!discard && await pendingCount() > 0) {
+          final owner = await getMeta('user');
+          final home = await getMeta('household');
+          if (owner == null || owner.isEmpty || home == null || home.isEmpty) {
+            throw StateError('unowned_pending_data');
+          }
+          final identity = _identity(
+            await getMeta('server') ?? server,
+            owner,
+            home,
+          );
+          final existing = await customSelect(
+            'SELECT identity FROM session_archives WHERE identity = ?',
+            variables: [Variable(identity)],
+          ).get();
+          if (existing.isNotEmpty) throw StateError('archive_conflict');
+          final snapshot = <String, Object?>{};
+          for (final table in allTables) {
+            snapshot[table.actualTableName] = (await customSelect(
+              'SELECT * FROM "${table.actualTableName}"',
+            ).get()).map((r) => r.data).toList();
+          }
+          await customStatement(
+            'INSERT INTO session_archives (identity, version, payload) VALUES (?, 1, ?)',
+            [identity, jsonEncode(snapshot)],
+          );
+        }
+        await clearAll();
+      });
+
+  /// Call only after a successful online login has established this identity.
+  Future<void> activateIdentity(
+    String server,
+    String user,
+    String household, {
+    bool restore = false,
+  }) => transaction(() async {
+    final oldServer = await getMeta('server');
+    final same =
+        await getMeta('user') == user &&
+        await getMeta('household') == household &&
+        (oldServer == null || oldServer == server);
+    if (!same) await archiveActive(oldServer ?? server);
+    if (restore) {
+      final archives = await customSelect(
+        'SELECT version, payload FROM session_archives WHERE identity = ?',
+        variables: [Variable(_identity(server, user, household))],
+      ).get();
+      if (archives.isNotEmpty) {
+        if (await pendingCount() != 0 ||
+            archives.single.read<int>('version') != 1) {
+          throw StateError('archive_conflict');
+        }
+        final snapshot = jsonDecode(
+          archives.single.read<String>('payload'),
+        ) as Map<String, dynamic>;
+        await clearAll();
+        for (final table in allTables) {
+          final name = table.actualTableName;
+          final columns = (await customSelect(
+            'PRAGMA table_info("$name")',
+          ).get()).map((r) => r.read<String>('name')).toSet();
+          for (final row in (snapshot[name] as List)) {
+            final data = (row as Map).cast<String, Object?>();
+            if (data.isEmpty || !columns.containsAll(data.keys)) {
+              throw StateError('archive_schema');
+            }
+            final names = data.keys.map((k) => '"$k"').join(',');
+            final slots = List.filled(data.length, '?').join(',');
+            await customStatement(
+              'INSERT INTO "$name" ($names) VALUES ($slots)',
+              data.values.toList(),
+            );
+          }
+        }
+        await customStatement(
+          'DELETE FROM session_archives WHERE identity = ?',
+          [_identity(server, user, household)],
+        );
+      }
+    }
+    await setMeta('server', server);
+    await setMeta('user', user);
+    await setMeta('household', household);
+  });
+
+  Future<String?> getMeta(String key) async => (await (select(
+    meta,
+  )..where((m) => m.key.equals(key))).getSingleOrNull())?.value;
 
   Future<void> setMeta(String key, String value) =>
-      into(meta).insertOnConflictUpdate(MetaCompanion.insert(key: key, value: value));
+      into(meta)
+          .insertOnConflictUpdate(MetaCompanion.insert(key: key, value: value));
 
   /// Drops all household data (used on logout and household switch).
   Future<void> clearAll() => transaction(() async {
@@ -130,13 +245,17 @@ class AppDatabase extends _$AppDatabase {
 
   Future<int> pendingCount() async {
     final c = outbox.seq.count();
-    return (await (selectOnly(outbox)..addColumns([c])).getSingle()).read(c) ?? 0;
+    return (await (selectOnly(outbox)..addColumns([c])).getSingle()).read(c) ??
+        0;
   }
 
   Stream<int> watchPendingCount() {
     final c = outbox.seq.count();
-    return (selectOnly(outbox)..addColumns([c])).watchSingle().map((r) => r.read(c) ?? 0);
+    return (selectOnly(
+      outbox,
+    )..addColumns([c])).watchSingle().map((r) => r.read(c) ?? 0);
   }
 
-  Future<Set<String>> pendingRecordIds() async => (await select(outbox).get()).map((o) => o.recordId).toSet();
+  Future<Set<String>> pendingRecordIds() async =>
+      (await select(outbox).get()).map((o) => o.recordId).toSet();
 }

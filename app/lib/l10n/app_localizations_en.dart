@@ -167,7 +167,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get changeServerMessage =>
-      'You will be logged out. Changes not yet uploaded will be lost.';
+      'You will be logged out. Unsynchronized changes remain on this device for your previous account.';
 
   @override
   String checkedOff(String name) {
@@ -497,7 +497,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetSent =>
-      'If an account exists, the email is on its way. Please check your spam folder too.';
+      'If an account exists, a password reset email has been requested. Please check your inbox and spam folder.';
 
   @override
   String get revokeInvite => 'Revoke invite';
@@ -581,4 +581,49 @@ class AppLocalizationsEn extends AppLocalizations {
   String youSuffix(String name) {
     return '$name (you)';
   }
+
+  @override
+  String get resetPassword => 'Reset password';
+
+  @override
+  String get retryLogout => 'Try logging out again';
+
+  @override
+  String get resetAccountHint => 'Send a link to your email address';
+
+  @override
+  String get resetSending => 'Requesting email …';
+
+  @override
+  String get resetCooldown =>
+      'Please wait two minutes before requesting another link.';
+
+  @override
+  String get logoutPending =>
+      'There are changes that have not been synchronized. You can sync first, or log out and keep them safely on this device. They will only sync after signing in again with the same account and household.';
+
+  @override
+  String get logoutKeep => 'Log out and keep';
+
+  @override
+  String get syncBeforeLogout => 'Sync first';
+
+  @override
+  String get discardPending => 'Discard changes';
+
+  @override
+  String get discardPendingConfirm =>
+      'These unsynchronized changes will be permanently deleted from this device. Do you really want to discard them?';
+
+  @override
+  String get logoutCleanupWarning =>
+      'You are logged out. Some cleanup could not be completed. Local changes remain protected. Please restart the app to check cleanup.';
+
+  @override
+  String get logoutPersistenceError =>
+      'Permanent logout could not be confirmed. Please keep the app open and try logging out again.';
+
+  @override
+  String get sessionExpired =>
+      'Your session expired or was ended, for example after a password change. Please sign in again. Unsynchronized changes remain on this device.';
 }
