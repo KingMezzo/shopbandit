@@ -59,9 +59,11 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:18090/api/health
           flutter test test/pocketbase_sync_integration_test.dart --dart-define=SHOPBANDIT_TEST_URL=http://127.0.0.1:18090
-      - name: App integration server logs
+          flutter test test/account_session_integration_test.dart --dart-define=SHOPBANDIT_TEST_URL=http://127.0.0.1:18090
+      - name: App integration server status
         if: failure()
-        run: docker logs pb-app-test
+        # Raw PocketBase logs may contain the first-install admin token.
+        run: docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' pb-app-test
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
@@ -82,6 +84,15 @@ jobs:
           persist-credentials: false
       - name: Build server image
         run: docker build -t shopbandit-server:ci server
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Account UI and sensitive-data handling
+        run: node --test server/scripts/account-ui.test.cjs
+      - name: Account mail flows and public Caddy security
+        run: python3 server/scripts/test-account-pages.py --image shopbandit-server:ci
+      - name: Docker Caddy bridge routing and account flows
+        run: python3 server/scripts/test-account-pages.py --image shopbandit-server:ci --docker-caddy
       - name: Start PocketBase
         run: |
           docker run -d --name pb -p 127.0.0.1:8090:8090 shopbandit-server:ci
@@ -119,7 +130,7 @@ jobs:
         run: |
           for container in pb pb-category pb-rate; do
             if docker inspect "$container" >/dev/null 2>&1; then
-              docker logs "$container"
+              docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$container"
             fi
           done
       - name: Stop disposable server

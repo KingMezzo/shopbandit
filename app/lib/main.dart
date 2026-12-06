@@ -24,10 +24,12 @@ Future<void> main() async {
     debugPrint('notification setup failed: $e');
   }
   await session.init();
-  unawaited(PushService.instance.resume());
+  unawaited(PushService.instance.resume().catchError((_) {}));
 
-  runApp(ProviderScope(
-    overrides: [sessionProvider.overrideWith((ref) => session)],
-    child: const ShopBanditApp(),
-  ));
+  runApp(
+    ProviderScope(
+      overrides: [sessionProvider.overrideWith((ref) => session)],
+      child: const ShopBanditApp(),
+    ),
+  );
 }

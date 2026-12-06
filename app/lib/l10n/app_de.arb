@@ -67,7 +67,7 @@
   "catalogEmptyMessage": "Alles, was du einmal auf die Liste setzt, landet hier.",
   "changeServer": "Server wechseln",
   "changeServerHint": "Tippen zum Wechseln (meldet dich ab)",
-  "changeServerMessage": "Du wirst abgemeldet. Noch nicht übertragene Änderungen gehen verloren.",
+  "changeServerMessage": "Du wirst abgemeldet. Nicht synchronisierte Änderungen bleiben für dein bisheriges Konto auf diesem Gerät erhalten.",
   "checkedOff": "{name} gekauft",
   "@checkedOff": {
     "placeholders": {
@@ -261,7 +261,7 @@
   "renameHousehold": "Haushalt umbenennen",
   "resendVerification": "Bestätigungs-Mail erneut senden",
   "resetExplain": "Gib deine E-Mail-Adresse ein. Du bekommst einen Link zum Zurücksetzen des Passworts.",
-  "resetSent": "Falls ein Konto existiert, ist die E-Mail unterwegs. Bitte auch den Spam-Ordner prüfen.",
+  "resetSent": "Falls ein Konto existiert, wurde die Passwort-Reset-Mail angefordert. Bitte prüfe dein Postfach und den Spam-Ordner.",
   "revokeInvite": "Einladung widerrufen",
   "save": "Speichern",
   "scanInvite": "Einladung scannen",
@@ -309,5 +309,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "resetPassword": "Passwort zurücksetzen",
+  "retryLogout": "Abmeldung erneut versuchen",
+  "resetAccountHint": "Link an deine E-Mail-Adresse senden",
+  "resetSending": "E-Mail wird angefordert …",
+  "resetCooldown": "Bitte warte zwei Minuten, bevor du erneut einen Link anforderst.",
+  "logoutPending": "Es gibt noch nicht synchronisierte Änderungen. Du kannst sie zuerst synchronisieren oder dich abmelden und sie sicher auf diesem Gerät behalten. Sie werden erst nach erneuter Anmeldung mit demselben Konto und Haushalt synchronisiert.",
+  "logoutKeep": "Abmelden und behalten",
+  "syncBeforeLogout": "Erst synchronisieren",
+  "discardPending": "Änderungen verwerfen",
+  "discardPendingConfirm": "Diese nicht synchronisierten Änderungen werden endgültig von diesem Gerät gelöscht. Möchtest du sie wirklich verwerfen?",
+  "logoutCleanupWarning": "Du bist abgemeldet. Ein Teil der Bereinigung konnte nicht abgeschlossen werden. Lokale Änderungen bleiben geschützt. Bitte starte die App erneut, um die Bereinigung zu prüfen.",
+  "logoutPersistenceError": "Die dauerhafte Abmeldung konnte nicht bestätigt werden. Bitte schließe die App noch nicht und versuche die Abmeldung erneut.",
+  "sessionExpired": "Deine Sitzung ist abgelaufen oder wurde beendet, zum Beispiel nach einer Passwortänderung. Bitte melde dich erneut an. Nicht synchronisierte Änderungen bleiben auf diesem Gerät erhalten."
 }

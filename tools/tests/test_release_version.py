@@ -6,6 +6,12 @@ validate = runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1] / 'che
 
 
 class ReleaseVersionTests(unittest.TestCase):
+    def test_planned_account_rc_matches_android_version(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        pubspec = (root / 'app/pubspec.yaml').read_text(encoding='utf-8')
+        self.assertIn('version: 1.1.1+7', pubspec)
+        self.assertEqual(validate('v1.1.1-rc.1', pubspec), ('1.1.1-rc.1', True))
+
     def test_stable(self):
         self.assertEqual(validate('v1.1.0', 'version: 1.1.0+6\n'), ('1.1.0', False))
 

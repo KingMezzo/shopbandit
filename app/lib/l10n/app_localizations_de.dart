@@ -168,7 +168,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get changeServerMessage =>
-      'Du wirst abgemeldet. Noch nicht übertragene Änderungen gehen verloren.';
+      'Du wirst abgemeldet. Nicht synchronisierte Änderungen bleiben für dein bisheriges Konto auf diesem Gerät erhalten.';
 
   @override
   String checkedOff(String name) {
@@ -503,7 +503,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get resetSent =>
-      'Falls ein Konto existiert, ist die E-Mail unterwegs. Bitte auch den Spam-Ordner prüfen.';
+      'Falls ein Konto existiert, wurde die Passwort-Reset-Mail angefordert. Bitte prüfe dein Postfach und den Spam-Ordner.';
 
   @override
   String get revokeInvite => 'Einladung widerrufen';
@@ -587,4 +587,49 @@ class AppLocalizationsDe extends AppLocalizations {
   String youSuffix(String name) {
     return '$name (du)';
   }
+
+  @override
+  String get resetPassword => 'Passwort zurücksetzen';
+
+  @override
+  String get retryLogout => 'Abmeldung erneut versuchen';
+
+  @override
+  String get resetAccountHint => 'Link an deine E-Mail-Adresse senden';
+
+  @override
+  String get resetSending => 'E-Mail wird angefordert …';
+
+  @override
+  String get resetCooldown =>
+      'Bitte warte zwei Minuten, bevor du erneut einen Link anforderst.';
+
+  @override
+  String get logoutPending =>
+      'Es gibt noch nicht synchronisierte Änderungen. Du kannst sie zuerst synchronisieren oder dich abmelden und sie sicher auf diesem Gerät behalten. Sie werden erst nach erneuter Anmeldung mit demselben Konto und Haushalt synchronisiert.';
+
+  @override
+  String get logoutKeep => 'Abmelden und behalten';
+
+  @override
+  String get syncBeforeLogout => 'Erst synchronisieren';
+
+  @override
+  String get discardPending => 'Änderungen verwerfen';
+
+  @override
+  String get discardPendingConfirm =>
+      'Diese nicht synchronisierten Änderungen werden endgültig von diesem Gerät gelöscht. Möchtest du sie wirklich verwerfen?';
+
+  @override
+  String get logoutCleanupWarning =>
+      'Du bist abgemeldet. Ein Teil der Bereinigung konnte nicht abgeschlossen werden. Lokale Änderungen bleiben geschützt. Bitte starte die App erneut, um die Bereinigung zu prüfen.';
+
+  @override
+  String get logoutPersistenceError =>
+      'Die dauerhafte Abmeldung konnte nicht bestätigt werden. Bitte schließe die App noch nicht und versuche die Abmeldung erneut.';
+
+  @override
+  String get sessionExpired =>
+      'Deine Sitzung ist abgelaufen oder wurde beendet, zum Beispiel nach einer Passwortänderung. Bitte melde dich erneut an. Nicht synchronisierte Änderungen bleiben auf diesem Gerät erhalten.';
 }

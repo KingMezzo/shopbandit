@@ -47,7 +47,7 @@ Die Werte werden bei jedem Start übernommen (Hook `onBootstrap`), Änderungen a
 
 - **Docker im LXC**: unprivilegierter Container mit `features: nesting=1,keyctl=1` (`pct set <id> --features nesting=1,keyctl=1`, danach Neustart des Containers), dann Docker installieren.
 - **Docker-VM**: genauso, nur ohne Feature-Flags.
-- **Ohne Docker** (z. B. in einem bestehenden LXC): Binaries nach `/opt/shopbandit/bin`, `pb_migrations/`, `pb_hooks/`, `.env` nach `/opt/shopbandit`, Benutzer `shopbandit` anlegen, `deploy/shopbandit-pocketbase.service` und `deploy/shopbandit-ntfy.service` nach `/etc/systemd/system/` kopieren, `systemctl enable --now shopbandit-pocketbase shopbandit-ntfy`. Die Units lauschen auf 8090/8091 an allen Interfaces – Zugriff per Firewall auf den Reverse Proxy beschränken.
+- **Ohne Docker** (z. B. in einem bestehenden LXC): Binaries nach `/opt/shopbandit/bin`, `pb_migrations/`, `pb_hooks/`, `.env` nach `/opt/shopbandit`, Benutzer `shopbandit` anlegen, `deploy/shopbandit-pocketbase.service` und `deploy/shopbandit-ntfy.service` nach `/etc/systemd/system/` kopieren, `systemctl enable --now shopbandit-pocketbase shopbandit-ntfy`. Die PocketBase-Vorlage bindet nur an 127.0.0.1:8090. Frühere installierte Units mit 0.0.0.0 manuell prüfen und den API-Port extern sperren. ntfy bleibt auf Port 8091; Zugriff per Firewall auf den Reverse Proxy beschränken.
 
 ## Reverse Proxy (HTTPS)
 
@@ -55,23 +55,7 @@ Wichtig für beide Dienste: **Antwort-Buffering aus** (PocketBase-Realtime nutzt
 
 ### Caddy
 
-```caddyfile
-shop.example.com {
-    reverse_proxy 127.0.0.1:8090 {
-        flush_interval -1
-        header_up X-Real-IP {remote_host}
-    }
-}
-
-push.example.com {
-    reverse_proxy 127.0.0.1:8091 {
-        flush_interval -1
-        transport http {
-            read_timeout 0
-        }
-    }
-}
-```
+Die geprüfte Vorlage [server/deploy/Caddyfile](../server/deploy/Caddyfile) erlaubt ausschließlich öffentliche Accountseiten und benötigte Benutzer-API-Routen. Dashboard und privilegierte APIs bleiben öffentlich gesperrt. Domains vor Verwendung anpassen und `caddy validate` ausführen. Installation, Mailtemplates, Backup und Rollback stehen in [ACCOUNT_PAGES.md](ACCOUNT_PAGES.md).
 
 ### Nginx Proxy Manager
 

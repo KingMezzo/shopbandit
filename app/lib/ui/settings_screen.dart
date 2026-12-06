@@ -20,21 +20,127 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   PushMode? _push;
+  bool _accountBusy = false;
 
   @override
   void initState() {
     super.initState();
-    PushService.instance.currentMode().then((m) {
-      if (mounted) setState(() => _push = m);
-    });
+    PushService.instance
+        .currentMode()
+        .then((m) {
+          if (mounted) setState(() => _push = m);
+        })
+        .catchError((_) {
+          if (mounted) setState(() => _push = PushMode.off);
+        });
+  }
+
+  Future<void> _resetPassword() async {
+    final session = ref.read(sessionProvider);
+    final t = context.t;
+    if (!session.resetAvailable) return;
+    try {
+      await session.requestAccountPasswordReset();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(t.resetSent)));
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _logout({bool changeServer = false}) async {
+    if (_accountBusy) return;
+    setState(() => _accountBusy = true);
+    final session = ref.read(sessionProvider);
+    final t = context.t;
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      var discard = false;
+      var confirmed = false;
+      while (!confirmed) {
+        final pending = await session.db.pendingCount();
+        if (!mounted) return;
+        if (pending == 0) {
+          confirmed = await confirm(
+            context,
+            title: changeServer ? t.changeServer : t.logout,
+            message: t.logoutMessage,
+            action: t.logout,
+          );
+          if (!confirmed) return;
+        } else {
+          final choice = await showDialog<String>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(t.logout),
+              content: Text(t.logoutPending),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(t.cancel),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, 'sync'),
+                  child: Text(t.syncBeforeLogout),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, 'discard'),
+                  child: Text(t.discardPending),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, 'keep'),
+                  child: Text(t.logoutKeep),
+                ),
+              ],
+            ),
+          );
+          if (choice == null || !mounted) return;
+          if (choice == 'sync') {
+            await session.sync?.resetBackoff();
+            await session.sync?.sync(preserveRejected: true);
+            continue; // Re-check the actual queue, including failed uploads.
+          }
+          if (choice == 'discard') {
+            discard = await confirm(
+              context,
+              title: t.discardPending,
+              message: t.discardPendingConfirm,
+              action: t.discardPending,
+            );
+            if (!discard) continue;
+          }
+          confirmed = true;
+        }
+      }
+      await session.logout(discardPending: discard);
+      if (changeServer) router.go('/server');
+      if (session.logoutCleanupWarning) {
+        messenger.showSnackBar(SnackBar(content: Text(t.logoutCleanupWarning)));
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText(t, e))));
+    } finally {
+      if (mounted) setState(() => _accountBusy = false);
+    }
   }
 
   Future<void> _togglePush(bool on) async {
+    try {
+      await _changePush(on);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _changePush(bool on) async {
     final t = context.t;
     final messenger = ScaffoldMessenger.of(context);
     if (!on) {
       await PushService.instance.disable();
-      setState(() => _push = PushMode.off);
+      if (mounted) setState(() => _push = PushMode.off);
       return;
     }
     final distributors = await PushService.instance.distributors();
@@ -46,7 +152,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: Text(t.chooseDistributor),
           children: [
             for (final d in distributors)
-              SimpleDialogOption(onPressed: () => Navigator.pop(context, d), child: Text(d)),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, d),
+                child: Text(d),
+              ),
           ],
         ),
       );
@@ -56,7 +165,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     setState(() => _push = mode);
     if (mode == PushMode.polling) {
-      messenger.showSnackBar(SnackBar(content: Text(t.pushPollingHint), duration: const Duration(seconds: 6)));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(t.pushPollingHint),
+          duration: const Duration(seconds: 6),
+        ),
+      );
     }
   }
 
@@ -68,10 +182,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(t.displayName),
-        content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.words),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(context, c.text), child: Text(t.save)),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(t.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, c.text),
+            child: Text(t.save),
+          ),
         ],
       ),
     );
@@ -118,12 +242,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 final messenger = ScaffoldMessenger.of(context);
                 try {
                   await session.resendVerification();
-                  messenger.showSnackBar(SnackBar(content: Text(t.verificationSent)));
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(t.verificationSent)),
+                  );
                 } catch (e) {
                   if (context.mounted) showError(context, e);
                 }
               },
             ),
+          ListTile(
+            leading: const Icon(Icons.lock_reset),
+            title: Text(t.resetPassword),
+            subtitle: Text(
+              session.resetBusy
+                  ? t.resetSending
+                  : session.resetAvailable
+                  ? t.resetAccountHint
+                  : t.resetCooldown,
+            ),
+            onTap: session.resetAvailable && !_accountBusy
+                ? _resetPassword
+                : null,
+          ),
           _Section(t.notifications),
           SwitchListTile(
             secondary: const Icon(Icons.notifications_outlined),
@@ -148,7 +288,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _Section(t.language),
           RadioGroup<String>(
             groupValue: locale?.languageCode ?? 'system',
-            onChanged: (v) => ref.read(localeProvider.notifier).set(v == 'system' ? null : v),
+            onChanged: (v) =>
+                ref.read(localeProvider.notifier).set(v == 'system' ? null : v),
             child: Column(
               children: [
                 RadioListTile(value: 'system', title: Text(t.languageSystem)),
@@ -162,28 +303,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             leading: const Icon(Icons.dns_outlined),
             title: Text(session.serverUrl ?? ''),
             subtitle: Text(t.changeServerHint),
-            onTap: () async {
-              final ok = await confirm(
-                context,
-                title: t.changeServer,
-                message: t.changeServerMessage,
-                action: t.logout,
-              );
-              if (!ok) return;
-              await PushService.instance.disable();
-              await session.logout();
-              if (context.mounted) context.go('/server');
-            },
+            onTap: _accountBusy ? null : () => _logout(changeServer: true),
           ),
           ListTile(
             leading: const Icon(Icons.logout),
             title: Text(t.logout),
-            onTap: () async {
-              final ok = await confirm(context, title: t.logout, message: t.logoutMessage, action: t.logout);
-              if (!ok) return;
-              await PushService.instance.disable();
-              await session.logout();
-            },
+            onTap: _accountBusy ? null : _logout,
           ),
           _Section(t.about),
           AboutListTile(
@@ -211,7 +336,8 @@ class _Section extends StatelessWidget {
         header: true,
         child: Text(
           title,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary),
+          style: Theme.of(context).textTheme.labelLarge
+              ?.copyWith(color: Theme.of(context).colorScheme.primary),
         ),
       ),
     );
@@ -234,19 +360,25 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   Widget build(BuildContext context) {
     final t = context.t;
     final all = ref.watch(catalogProvider).value ?? const <CatalogItem>[];
-    final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
+    final categories =
+        ref.watch(categoriesProvider).value ?? const <Category>[];
     final byId = {for (final c in categories) c.id: c};
     final activeFilter = byId.containsKey(_filter) ? _filter : null;
     final items = all
         .where(
-          (c) => normalizeItemName(c.name).contains(_query) && (activeFilter == null || c.category == activeFilter),
+          (c) =>
+              normalizeItemName(c.name).contains(_query) &&
+              (activeFilter == null || c.category == activeFilter),
         )
         .toList();
     final repo = ref.watch(sessionProvider.select((s) => s.repo));
     return Scaffold(
       appBar: GradientAppBar(title: Text(t.manageCatalog)),
       body: all.isEmpty
-          ? EmptyState(title: t.catalogEmptyTitle, message: t.catalogEmptyMessage)
+          ? EmptyState(
+              title: t.catalogEmptyTitle,
+              message: t.catalogEmptyMessage,
+            )
           : Column(
               children: [
                 Padding(
@@ -254,8 +386,12 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   child: Column(
                     children: [
                       TextField(
-                        decoration: InputDecoration(labelText: t.searchProducts, prefixIcon: const Icon(Icons.search)),
-                        onChanged: (v) => setState(() => _query = normalizeItemName(v)),
+                        decoration: InputDecoration(
+                          labelText: t.searchProducts,
+                          prefixIcon: const Icon(Icons.search),
+                        ),
+                        onChanged: (v) =>
+                            setState(() => _query = normalizeItemName(v)),
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
@@ -264,19 +400,30 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         isExpanded: true,
                         decoration: InputDecoration(labelText: t.category),
                         items: [
-                          DropdownMenuItem(value: '', child: Text(t.allCategories)),
+                          DropdownMenuItem(
+                            value: '',
+                            child: Text(t.allCategories),
+                          ),
                           for (final c in categories)
                             DropdownMenuItem(
                               value: c.id,
-                              child: Text(categoryName(c, t), overflow: TextOverflow.ellipsis),
+                              child: Text(
+                                categoryName(c, t),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                         ],
-                        onChanged: (v) => setState(() => _filter = v == '' ? null : v),
+                        onChanged: (v) =>
+                            setState(() => _filter = v == '' ? null : v),
                       ),
                     ],
                   ),
                 ),
-                if (items.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text(t.noProductsFound)),
+                if (items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(t.noProductsFound),
+                  ),
                 Expanded(
                   child: ListView.builder(
                     itemCount: items.length,
